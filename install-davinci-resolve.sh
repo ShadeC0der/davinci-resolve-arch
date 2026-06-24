@@ -1,9 +1,9 @@
 #!/bin/bash
-# Instalador automatizado de DaVinci Resolve para Arch Linux
-# Uso: ./install-davinci-resolve.sh [ruta/al/DaVinci_Resolve_*.zip]
+# Automated DaVinci Resolve installer for Arch Linux
+# Usage: ./install-davinci-resolve.sh [path/to/DaVinci_Resolve_*.zip]
 #
-# Si no se pasa argumento, busca el ZIP en:
-#   1. Directorio actual
+# If no argument is provided, the script looks for the ZIP in:
+#   1. Current directory
 #   2. ~/Downloads
 
 set -euo pipefail
@@ -14,10 +14,10 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 info()    { echo -e "${GREEN}==>${NC} $*"; }
-warning() { echo -e "${YELLOW}==> ADVERTENCIA:${NC} $*"; }
+warning() { echo -e "${YELLOW}==> WARNING:${NC} $*"; }
 error()   { echo -e "${RED}==> ERROR:${NC} $*"; exit 1; }
 
-# ── 1. Localizar el ZIP ──────────────────────────────────────────────────────
+# ── 1. Locate the ZIP ───────────────────────────────────────────────────────
 
 find_zip() {
     local zip=""
@@ -30,33 +30,34 @@ find_zip() {
 }
 
 ZIP=$(find_zip "$@")
-[[ -z "$ZIP" ]] && error "No se encontró ningún ZIP de DaVinci Resolve.\nDescárgalo desde https://www.blackmagicdesign.com/support/family/davinci-resolve-and-fusion\ny colócalo en la carpeta actual o en ~/Downloads."
+[[ -z "$ZIP" ]] && error "No DaVinci Resolve ZIP found.\nDownload it from https://www.blackmagicdesign.com/support/family/davinci-resolve-and-fusion\nand place it in the current directory or ~/Downloads."
 
 ZIP=$(realpath "$ZIP")
-info "Usando instalador: $ZIP"
+info "Using installer: $ZIP"
 
-# ── 2. Detectar versión desde el nombre del archivo ─────────────────────────
+# ── 2. Detect version from filename ─────────────────────────────────────────
 
 FILENAME=$(basename "$ZIP")
 VERSION=$(echo "$FILENAME" | grep -oP '(?<=DaVinci_Resolve_)[\d.]+(?=_Linux\.zip)')
-[[ -z "$VERSION" ]] && error "No se pudo detectar la versión desde el nombre: $FILENAME"
-info "Versión detectada: $VERSION"
+[[ -z "$VERSION" ]] && error "Could not detect version from filename: $FILENAME"
+info "Detected version: $VERSION"
 
-# ── 3. Instalar dependencias desde Arch Linux Archive ────────────────────────
+# ── 3. Install dependencies from the Arch Linux Archive ─────────────────────
 
 install_archive_pkg() {
     local pkg_name="$1"
     local url="$2"
     if pacman -Qi "$pkg_name" &>/dev/null; then
-        info "$pkg_name ya está instalado, omitiendo."
+        info "$pkg_name is already installed, skipping."
     else
-        info "Instalando $pkg_name desde Arch Archive..."
+        info "Installing $pkg_name from Arch Archive..."
         sudo pacman -U --noconfirm "$url"
     fi
 }
 
-info "Instalando dependencias pre-compiladas..."
-# Paquetes del Arch Archive (no disponibles en repos oficiales actuales)
+info "Installing pre-built dependencies..."
+# These packages are no longer available in the official Arch repos
+# and must be pulled from the Arch Linux Archive to avoid compiling Qt5 from source
 install_archive_pkg "qt5-webchannel" \
     "https://archive.archlinux.org/packages/q/qt5-webchannel/qt5-webchannel-5.15.9+kde+r3-1-x86_64.pkg.tar.zst"
 install_archive_pkg "qt5-location" \
@@ -70,8 +71,9 @@ install_archive_pkg "gtk2" \
 install_archive_pkg "libpng12" \
     "https://archive.archlinux.org/packages/l/libpng12/libpng12-1.2.59-2-x86_64.pkg.tar.zst"
 
-# Paquetes de repos oficiales que makepkg no puede instalar por sí solo
-info "Instalando dependencias desde repos oficiales..."
+# Remaining dependencies available in the official repos
+# installed explicitly so makepkg does not try to resolve them via pacman
+info "Installing dependencies from official repos..."
 sudo pacman -S --needed --noconfirm \
     qt5-multimedia qt5-x11extras qt5-svg qt5-quickcontrols2 \
     ffmpeg4.4 python-numpy apr-util luajit \
@@ -79,30 +81,30 @@ sudo pacman -S --needed --noconfirm \
     glu fuse2 gst-plugins-bad-libs \
     jdk-openjdk onetbb
 
-# ── 4. Preparar directorio de compilación ───────────────────────────────────
+# ── 4. Prepare build directory ───────────────────────────────────────────────
 
 BUILD_DIR="$HOME/.cache/davinci-resolve-build"
-info "Preparando directorio de compilación: $BUILD_DIR"
+info "Preparing build directory: $BUILD_DIR"
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 
-# Clonar PKGBUILD desde AUR
+# Clone the PKGBUILD from AUR
 git clone https://aur.archlinux.org/davinci-resolve.git "$BUILD_DIR"
 
-# Parchear pkgver para que coincida con el ZIP descargado
+# Patch pkgver to match the downloaded ZIP version
 sed -i "s/^pkgver=.*/pkgver=${VERSION}/" "$BUILD_DIR/PKGBUILD"
-info "PKGBUILD actualizado a versión $VERSION"
+info "PKGBUILD patched to version $VERSION"
 
-# ── 5. Copiar el ZIP al directorio de compilación ───────────────────────────
+# ── 5. Copy the ZIP to the build directory ───────────────────────────────────
 
 cp "$ZIP" "$BUILD_DIR/DaVinci_Resolve_${VERSION}_Linux.zip"
-info "ZIP copiado al directorio de compilación"
+info "ZIP copied to build directory"
 
-# ── 6. Compilar e instalar ───────────────────────────────────────────────────
+# ── 6. Build and install ─────────────────────────────────────────────────────
 
-info "Iniciando compilación e instalación..."
+info "Starting build and installation..."
 cd "$BUILD_DIR"
 makepkg -si --skipchecksums --skippgpcheck
 
-info "DaVinci Resolve $VERSION instalado correctamente."
-echo -e "\nEjecuta: ${GREEN}davinci-resolve${NC}"
+info "DaVinci Resolve $VERSION installed successfully."
+echo -e "\nRun: ${GREEN}davinci-resolve${NC}"
